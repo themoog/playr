@@ -1,0 +1,19 @@
+services:
+  playr:
+    build: .
+    image: playr:latest
+    container_name: playr
+    restart: unless-stopped
+    # Mount your media folder (contains config.yaml + videos).
+    # Override with PLAYR_MEDIA=/path/to/videos docker compose up -d
+    volumes:
+      - ${PLAYR_MEDIA:-/home/themoog/playr-media}:/media
+    # Expose the SRT listener on the host. SRT runs over UDP.
+    ports:
+      - "6666:6666/udp"
+    # If you want the listener reachable from the public internet, make sure
+    # your firewall/router allows inbound UDP on this port (and port-forward
+    # it if you're behind NAT).
+    environment:
+      PLAYR_MEDIA: /media
+      PLAYR_CONFIG: config.yaml

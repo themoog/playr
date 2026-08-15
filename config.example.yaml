@@ -1,0 +1,94 @@
+# playr configuration
+# This file lives in the external media folder and is mounted into the container.
+
+# --- Media folder ---
+# Relative to the media folder root. All videos found (recursively) under
+# this path are played in a loop, sorted by filename.
+# Use "." to scan the whole media folder.
+scan_path: "."
+
+# Video file extensions to include (case-insensitive).
+extensions:
+  - mp4
+  - mkv
+  - mov
+  - avi
+  - m4v
+  - webm
+  - mpg
+  - mpeg
+  - ts
+  - flv
+
+# --- Encoding ---
+# When normalize is true, every video is first transcoded to a common
+# intermediate format (cached under <media>/.playr-cache) so that mixed
+# input formats can be concatenated into one seamless stream. Leave it
+# false if all your videos already share the same codec/params.
+normalize: true
+
+# Named pipeline preset. Built-in: 360p | 480p | 720p | 1080p
+# plus any names defined under encoding_presets below.
+encoding_preset: 1080p50_h264_422
+
+encoding_presets:
+  # 1080p50 H.264 High 4:2:2, 20 Mbps CBR, AAC stereo
+  # Video ES is CBR (VBV+HRD filler). MPEG-TS muxrate is a separate TS pad.
+  1080p50_h264_422:
+    video:
+      codec: libx264
+      preset: ultrafast
+      tune: zerolatency
+      profile: high422
+      level: "4.2"
+      crf: null
+      bitrate: "20M"
+      minrate: "20M"
+      maxrate: "20M"
+      bufsize: "20M"      # 1s VBV
+      nal_hrd: cbr         # ffmpeg -nal-hrd cbr (video ES CBR signalling)
+      resolution: "1920x1080"
+      fps: 50
+      gop: 50
+      pix_fmt: yuv422p
+      threads: 8
+      # vbv-* in kbps; filler=1 inserts filler NALs so ES bitrate stays flat
+      x264_params: "vbv-maxrate=20000:vbv-bufsize=20000:nal-hrd=cbr:filler=1:force-cfr=1:aud=1:bframes=0:ref=1:rc-lookahead=0:sync-lookahead=0:repeat-headers=1"
+    audio:
+      codec: aac
+      bitrate: "192k"
+      channels: 2
+      sample_rate: 48000
+
+# Optional overrides on top of the selected preset (any key here wins).
+# video.preset is the x264/x265 *speed* preset, not encoding_preset.
+video: {}
+audio: {}
+
+# --- Output / SRT listener endpoint ---
+output:
+  # "tsduck" (default) pipes ffmpeg's MPEG-TS into `tsp` (TSDuck), which
+  # publishes the SRT listener. When a client disconnects, tsp exits and the
+  # container restarts the pipeline for a keyframe-aligned reconnect.
+  # "ffmpeg" uses ffmpeg's built-in SRT output directly.
+  engine: tsduck
+  # Constant TS muxrate (video 20M + AAC + PSI/null overhead). Leave headroom
+  # above elementary so muxrate stuffing stays valid under VBV peaks.
+  muxrate: "23000k"
+  pcr_period_ms: 40
+  regulate: true
+  packet_burst: 7          # 7×188 = 1316 (matches SRT payload_size)
+
+listen:
+  port: 6666
+  # Higher latency = smoother SRT pacing/retransmit headroom at 20 Mbps.
+  latency_ms: 500
+  passphrase: ""     # set a non-empty string to require a passphrase
+  payload_size: 1316
+  # tsduck-only: internal localhost SRT port. ffmpeg pushes into tsp here;
+  # tsp re-publishes on `port` above. Not exposed to the host; only change
+  # if it conflicts with something.
+  internal_port: 5000
+
+# --- Misc ---
+log_level: info     # quiet | warning | info | verbose | debug
